@@ -828,6 +828,7 @@ async function loadGallery({ reset }) {
       fragment.appendChild(node);
     }
     el.mosaic.appendChild(fragment);
+    layoutMosaic(true);
     dropIn(fresh);
 
     $('#btn-gallery-more').hidden = g.done;
@@ -850,6 +851,7 @@ function showSkeletons(n) {
     fragment.appendChild(skeleton);
   }
   el.mosaic.appendChild(fragment);
+  layoutMosaic(true);
 }
 
 /** Rappelle où vivent les souvenirs, et jusqu'à quand on peut venir les chercher. */
@@ -881,6 +883,31 @@ function paintGalleryCounts(data) {
   }
 }
 
+/**
+ * Hauteur de chaque vignette = largeur RÉELLE de la colonne × format de la photo.
+ * (L'ancien calcul supposait des colonnes bien plus larges : sur téléphone,
+ * les vignettes sortaient fines et très hautes.)
+ */
+let mosaicColWidth = 0;
+function layoutMosaic(force = false) {
+  const m = el.mosaic;
+  if (!m) return;
+  const cs = getComputedStyle(m);
+  const col = parseFloat(cs.gridTemplateColumns);
+  if (!(col > 0)) return;
+  if (!force && col === mosaicColWidth) return;
+  mosaicColWidth = col;
+  const gap = parseFloat(cs.rowGap) || 0;
+  const row = parseFloat(cs.gridAutoRows) || 10;
+  for (const node of m.children) {
+    const ratio = Number(node.dataset.ratio) || 1;
+    node.style.gridRowEnd = `span ${Math.max(1, Math.round((col * ratio + gap) / (row + gap)))}`;
+  }
+}
+if ('ResizeObserver' in window && el.mosaic) {
+  new ResizeObserver(() => layoutMosaic()).observe(el.mosaic);
+}
+
 function buildShot(item) {
   const shot = document.createElement('button');
   shot.className = 'shot';
@@ -891,7 +918,7 @@ function buildShot(item) {
   // La vignette occupe la hauteur qu'appelle son format : une grille de carrés
   // rognerait les portraits et écraserait les panoramas.
   const ratio = item.width && item.height ? item.height / item.width : 1;
-  shot.style.gridRowEnd = `span ${Math.round(Math.min(Math.max(ratio, 0.6), 1.7) * 14) + 1}`;
+  shot.dataset.ratio = String(Math.min(Math.max(ratio, 0.6), 1.7));
   shot.setAttribute(
     'aria-label',
     `${item.kind === 'video' ? 'Vidéo' : 'Photo'} de ${item.author}${item.mine ? ' — le vôtre' : ''}`
